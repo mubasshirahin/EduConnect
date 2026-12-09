@@ -1,0 +1,28 @@
+name: ✨ Feature request
+description: Suggest an idea for EduConnect
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: for
+    attributes:
+      label: Who is this for?
+      options: [Students / guardians, Teachers, Admins, Everyone]
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does it solve?
+      placeholder: As a guardian looking for a Class 8 math tutor in Uttara, I can't …
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

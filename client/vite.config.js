@@ -1,3 +1,4 @@
+import process from "node:process";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -6,7 +7,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      "/api": "http://localhost:5000",
+      // Override with API_PROXY_TARGET when port 5000 is taken (e.g. on Windows or macOS AirPlay).
+      "/api": process.env.API_PROXY_TARGET || "http://localhost:5000",
     },
   },
 });

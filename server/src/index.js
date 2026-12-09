@@ -36,6 +36,7 @@ app.use("/api/jobs", jobRoutes);
 app.use("/api/messages", messageRoutes);
 app.use("/api/complaints", complaintRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/bookmarks", bookmarkRoutes);
 
 app.use((err, req, res, next) => {
   const status = err.status || 500;

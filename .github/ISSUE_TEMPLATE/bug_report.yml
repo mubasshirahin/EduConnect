@@ -1,0 +1,51 @@
+name: 🐞 Bug report
+description: Something isn't working as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for helping improve EduConnect. Please fill in as much as you can.
+  - type: dropdown
+    id: role
+    attributes:
+      label: Account role
+      options: [Guest, Student, Teacher, Admin]
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Auth / sign-up, Tuition requests, Job board, Applications & hiring, Messages, Blog, Reviews, Complaints, Admin, Language / theme, Mobile layout, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Log in as a teacher
+        2. Open the Job Board and click …
+        3. See error
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual behaviour
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Interface language
+      options: [English, বাংলা]
+  - type: input
+    id: env
+    attributes:
+      label: Browser and device
+      placeholder: Chrome 131 on Android
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshots or logs

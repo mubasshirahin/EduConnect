@@ -6,7 +6,7 @@ const HISTORY_KEY = "educonnect-notice-history";
 function AdminNotices() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [date, setDate] = useState("");
+  const [, setDate] = useState("");
   const [history, setHistory] = useState([]);
   const [currentNotice, setCurrentNotice] = useState(null);
 

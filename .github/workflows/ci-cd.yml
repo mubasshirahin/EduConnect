@@ -1,0 +1,230 @@
+name: CI/CD
+
+# CI runs on every push to main, every pull request and on demand.
+# CD (deploy) runs only on a push to main, only after every CI job passes,
+# and only when the repository variable DEPLOY_ENABLED is set to "true".
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------- CI ----
+  client:
+    name: Client · lint & build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      - name: Build (Vite)
+        run: npm run build
+
+      - name: Verify bundle exists
+        run: test -f dist/index.html
+
+      - name: Upload client bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-dist
+          path: client/dist
+          retention-days: 7
+
+  server-tests:
+    name: Server · tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "24", "26"]
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js ${{ matrix.node }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run schema tests (node --test)
+        run: npm test
+
+  api-smoke:
+    name: Server · API smoke test (MongoDB 8)
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:8
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: server
+    env:
+      PORT: "5000"
+      MONGO_URI: mongodb://127.0.0.1:27017/educonnect-ci
+      JWT_SECRET: ci-only-secret
+      ADMIN_ACCOUNTS: admin@educonnect.test:ci-admin-password
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Write .env from job environment
+        run: |
+          {
+            echo "PORT=$PORT"
+            echo "MONGO_URI=$MONGO_URI"
+            echo "JWT_SECRET=$JWT_SECRET"
+            echo "ADMIN_ACCOUNTS=$ADMIN_ACCOUNTS"
+          } > .env
+
+      - name: Seed demo data
+        run: npm run seed
+
+      - name: Start API
+        run: |
+          nohup npm start > api.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fs http://localhost:5000/api/health && exit 0
+            sleep 1
+          done
+          cat api.log
+          exit 1
+
+      - name: Health reports a connected database
+        run: curl -fs http://localhost:5000/api/health | jq -e '.db == "connected"'
+
+      - name: Seeded jobs are listed
+        run: curl -fs http://localhost:5000/api/jobs | jq -e 'length >= 3'
+
+      - name: Teacher can log in and bookmark a job
+        run: |
+          TOKEN=$(curl -fs -X POST http://localhost:5000/api/auth/login \
+            -H 'Content-Type: application/json' \
+            -d '{"email":"teacher@educonnect.test","password":"Demo@1234","role":"teacher"}' | jq -r .token)
+          JOB=$(curl -fs http://localhost:5000/api/jobs | jq -r '.[0]._id')
+          curl -fs -X POST -H "Authorization: Bearer $TOKEN" \
+            http://localhost:5000/api/bookmarks/toggle/$JOB | jq -e '.isSaved == true'
+
+      - name: Admin self-registration is rejected
+        run: |
+          STATUS=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:5000/api/auth/register \
+            -H 'Content-Type: application/json' \
+            -d '{"name":"x","email":"x@example.com","password":"x","role":"admin"}')
+          test "$STATUS" = "403"
+
+      - name: Confirming before 3 demo classes is rejected
+        run: |
+          TOKEN=$(curl -fs -X POST http://localhost:5000/api/auth/login \
+            -H 'Content-Type: application/json' \
+            -d '{"email":"admin@educonnect.test","password":"ci-admin-password","role":"admin"}' | jq -r .token)
+          JOB=$(curl -fs 'http://localhost:5000/api/jobs?applicantEmail=teacher@educonnect.test' | jq -r '.[0]._id')
+          STATUS=$(curl -s -o /dev/null -w '%{http_code}' -X PATCH \
+            -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+            -d '{"status":"confirmed"}' \
+            "http://localhost:5000/api/jobs/$JOB/applicants/teacher@educonnect.test/status")
+          test "$STATUS" = "400"
+
+      - name: Show API log on failure
+        if: failure()
+        run: cat api.log || true
+
+  # ---------------------------------------------------------------- CD ----
+  deploy:
+    name: Deploy to production
+    needs: [client, server-tests, api-smoke]
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Reuse the bundle that CI already linted and built.
+      - name: Download client bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: client-dist
+          path: client/dist
+
+      - name: Set up SSH key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+
+      - name: Upload release
+        run: |
+          rsync -az --delete -e "ssh -i ~/.ssh/deploy_key" \
+            --exclude node_modules --exclude .env \
+            server/ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/server/"
+          rsync -az --delete -e "ssh -i ~/.ssh/deploy_key" \
+            client/dist/ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/client/dist/"
+
+      - name: Install production dependencies and restart API
+        run: >
+          ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST"
+          "set -e &&
+          cd $DEPLOY_PATH/server &&
+          npm ci --omit=dev &&
+          (pm2 reload educonnect-api || pm2 start src/index.js --name educonnect-api) &&
+          pm2 save"
+
+      - name: Remove deploy key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
