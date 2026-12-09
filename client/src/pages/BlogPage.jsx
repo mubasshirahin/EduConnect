@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useLanguage } from "../i18n/LanguageContext.jsx";
 
-function BlogPage({ authUser, onRequireLogin, onLogout }) {
+function BlogPage({ authUser, onRequireLogin }) {
   const { t } = useLanguage();
   const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState("");
@@ -95,7 +95,7 @@ function BlogPage({ authUser, onRequireLogin, onLogout }) {
       setCommentInputs((prev) => ({ ...prev, [blogId]: "" }));
       setMessage(t("blog.messages.commentPosted"));
       await fetchBlogs();
-    } catch (error) {
+    } catch {
       setMessage("Error posting comment.");
     }
   };
@@ -143,7 +143,7 @@ function BlogPage({ authUser, onRequireLogin, onLogout }) {
 
       await fetchBlogs();
       setMessage(t("blog.messages.ratingSaved"));
-    } catch (error) {
+    } catch {
       setMessage("Error submitting rating.");
     }
   };
@@ -190,7 +190,7 @@ function BlogPage({ authUser, onRequireLogin, onLogout }) {
         const data = await response.json().catch(() => null);
         setMessage(data?.message || t("blog.messages.submitError"));
       }
-    } catch (error) {
+    } catch {
       setMessage("Error submitting blog.");
     }
   };

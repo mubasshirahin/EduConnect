@@ -40,7 +40,6 @@ function JobBoard({ authUser, onRequireLogin }) {
   const [isMobileView, setIsMobileView] = useState(getIsMobileView);
   const [currentPage, setCurrentPage] = useState(1);
   const [savedJobIds, setSavedJobIds] = useState([]);
-  const [showSavedOnly, setShowSavedOnly] = useState(false);
   const [isTeacherProfileReady, setIsTeacherProfileReady] = useState(false);
   const [blockedApplyJobId, setBlockedApplyJobId] = useState("");
   const [expandedJobId, setExpandedJobId] = useState("");
