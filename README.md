@@ -394,12 +394,6 @@ flowchart LR
 <sub><b>Md Al Amin</b></sub>
 </a>
 </td>
-<td align="center" width="160">
-<a href="https://github.com/talhacse20230204002-beep">
-<img src="https://github.com/talhacse20230204002-beep.png" width="90" alt="Talha" /><br />
-<sub><b>Talha</b></sub>
-</a>
-</td>
 </tr>
 </table>
 
